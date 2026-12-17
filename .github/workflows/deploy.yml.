@@ -1,0 +1,38 @@
+name: Apache2 CI-CD Pipeline
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Docker Hub Login
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and Push Image
+        run: |
+          docker build -t ${{ secrets.DOCKERHUB_USERNAME }}/apache2-cicd:latest .
+          docker push ${{ secrets.DOCKERHUB_USERNAME }}/apache2-cicd:latest
+
+      - name: Deploy on EC2
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USERNAME }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            sudo docker pull ${{ secrets.DOCKERHUB_USERNAME }}/apache2-cicd:latest
+            sudo docker stop apache2-container || true
+            sudo docker rm apache2-container || true
+            sudo docker run -d --name apache2-container -p 80:80 ${{ secrets.DOCKERHUB_USERNAME }}/apache2-cicd:latest
